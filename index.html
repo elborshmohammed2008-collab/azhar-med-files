@@ -11,25 +11,38 @@ main{max-width:1000px;margin:auto;padding:24px 16px}h1,h2,.back{color:var(--a)}a
 .c{overflow:hidden;text-align:center;padding-bottom:6px}.c img{width:100%;aspect-ratio:1;object-fit:cover}
 ul{list-style:none;padding:0}li a{display:block;padding:11px 14px;margin-bottom:8px;overflow-wrap:anywhere}small{opacity:.7;display:block}
 input{box-sizing:border-box;width:100%;padding:10px 16px;font:inherit;color:inherit;margin-bottom:16px}
+.c{position:relative}.badge{position:absolute;top:8px;right:8px;min-width:28px;height:28px;border-radius:14px;background:#25d366;color:#fff;font-weight:700;display:grid;place-items:center}
+li a{display:flex;gap:12px}li a b{color:var(--a)}li a span{flex:1;min-width:0}em{font-style:normal;background:#25d366;color:#fff;border-radius:10px;padding:0 8px;height:fit-content}
+#upd{position:fixed;left:12px;bottom:12px;padding:12px 18px;border:0;border-radius:999px;background:var(--a);color:var(--bg);font:inherit;font-weight:700}#upd[hidden]{display:none}
 </style></head><body><main><h1>ملفات الطب البشري دفعه 2008</h1>
 <a href="https://dr-mutamayiz.pages.dev/" target="_blank" rel="noopener" style="display:block;text-align:center;margin-bottom:16px;padding:12px;border-radius:12px;background:var(--a);color:var(--bg);font-weight:700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:middle;margin-inline-end:6px"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2-1.5M2 9a15 15 0 0 1 4-2.6M22 9A15 15 0 0 0 10.7 5M12 20h.01"/></svg>ترجمة لملفاتك<small>انقر على الكلمة لترجمتها، مع بطاقات حفظ</small></a>
-<input id="q" type="search" placeholder="ابحث عن ملف" aria-label="ابحث عن ملف"><div id="app">جاري التحميل...</div></main>
+<input id="q" type="search" placeholder="ابحث عن ملف" aria-label="ابحث عن ملف"><div id="app">جاري التحميل...</div></main><button id="upd" type="button" hidden>🔄 في ملفات جديدة، حدّث</button>
 <script>
 const C=["مصطلحات طبية","فلسطين الأرض والإنسان","فيزياء طبية","كيمياء عامة","كيمياء عامة عملي","كيمياء عضوية","كيمياء عضوية عملي","مهارات الاتصال","الإسعافات الأولية","أحياء عامة","أحياء عملي"];
-const K=["الشباتر والمحاضرات","الأسئلة والامتحانات","الملخصات","العملي","الواجبات","الخطة والإعلانات","ملفات أخرى"];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
-let F=null;
-const item=f=>`<li><a target="_blank" href="api/file?key=${f.key}">${esc(f.t||f.name)}<small>${esc(f.name)}</small></a></li>`;
-const list=a=>"<ul>"+a.sort((x,y)=>x.order-y.order).map(item).join("")+"</ul>";
+let F=null,S=null,fresh=new Set(),last="",next=null;
+const id=f=>f.key+"@"+(f.at||0),save=()=>{try{localStorage.setItem("seen",JSON.stringify([...S]))}catch(e){}};
+try{const x=JSON.parse(localStorage.getItem("seen"));if(x)S=new Set(x)}catch(e){}
+const of=c=>F.filter(f=>f.c===c).sort((x,y)=>x.order-y.order).map((f,i)=>({...f,n:i+1}));
+const item=f=>`<li><a target="_blank" rel="noopener" href="api/file?key=${f.key}"><b>${f.n}</b><span dir="auto">${esc(f.t||f.name)}${f.ar?` <small dir="rtl">${esc(f.ar)}</small>`:""}</span>${fresh.has(id(f))?"<em>جديد</em>":""}</a></li>`;
+const list=a=>"<ul>"+a.map(item).join("")+"</ul>";
 function show(){
   if(!F)return;
   const w=q.value.trim().toLowerCase(),m=location.hash.match(/^#c(\d+)$/);
-  if(w){app.innerHTML=list(F.filter(f=>(f.t+f.name+C[f.c]).toLowerCase().includes(w)))}
-  else if(m&&C[m[1]]){const a=F.filter(f=>f.c==m[1]);
-    app.innerHTML=`<a class="back" href="#">→ رجوع للمساقات</a><h2>${C[m[1]]}</h2>`+(K.map((n,k)=>{const g=a.filter(f=>f.k===k);return g.length?`<h2>${n} (${g.length})</h2>`+list(g):""}).join("")||"<p>لسا ما في ملفات.</p>")}
-  else app.innerHTML='<div class="grid">'+C.map((n,i)=>`<a class="c" href="#c${i}"><img src="img/c${i}.webp" alt="${n}">${F.filter(f=>f.c===i).length} رابط</a>`).join("")+"</div>";
+  if(w)app.innerHTML=list(C.flatMap((n,i)=>of(i).filter(f=>(f.t+f.name+(f.ar||"")+n).toLowerCase().includes(w))));
+  else if(m&&C[m[1]]){const a=of(+m[1]);
+    a.forEach(f=>{if(!S.has(id(f))){fresh.add(id(f));S.add(id(f))}});save(); // فتح المساق بيمسح إشعاره
+    app.innerHTML=`<a class="back" href="#">→ رجوع للمساقات</a><h2>${C[m[1]]}</h2><h2>الشباتر والسلايدات</h2>`+(a.length?list(a):"<p>لسا ما في ملفات.</p>")}
+  else app.innerHTML='<div class="grid">'+C.map((n,i)=>{const a=of(i),k=a.filter(f=>!S.has(id(f))).length;
+    return`<a class="c" href="#c${i}"><img src="img/c${i}.webp" alt="${n}">${k?`<span class="badge">${k}</span>`:""}${a.length} ملف</a>`}).join("")+"</div>";
 }
+const load=()=>fetch("api/files",{cache:"no-store"}).then(r=>{if(!r.ok)throw 0;return r.json()});
+const sig=a=>a.map(id).sort().join();
+function use(a){F=a;last=sig(a);if(!S){S=new Set(a.map(id));save()}show()} // أول زيارة: الموجود مقروء
+const check=()=>{if(F&&!document.hidden)load().then(a=>{if(sig(a)!==last){next=a;upd.hidden=false}}).catch(()=>{})};
+upd.onclick=()=>{upd.hidden=true;use(next)};
+setInterval(check,120000);document.addEventListener("visibilitychange",check);
 q.oninput=show;
-addEventListener("hashchange",()=>{q.value="";show();scrollTo(0,0)});
-fetch("api/files").then(r=>{if(!r.ok)throw 0;return r.json()}).then(a=>{F=a;show()}).catch(()=>app.textContent="ما قدرت أجيب الملفات، حدّث الصفحة.");
+addEventListener("hashchange",()=>{q.value="";fresh.clear();show();scrollTo(0,0)});
+load().then(use).catch(()=>app.textContent="ما قدرت أجيب الملفات، حدّث الصفحة.");
 </script></body></html>

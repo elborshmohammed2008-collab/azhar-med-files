@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         رفع ملفات مودل - دفعة 2008
-// @version      2.1
+// @version      2.5
 // @match        https://moodle.alazhar.edu.ps/*
 // @noframes
 // @grant        GM_xmlhttpRequest
@@ -29,7 +29,7 @@
     return -1;
   };
   const get = async (url, method = 'GET') => {
-    const r = await fetch(url, { method, credentials: 'include' });
+    const r = await fetch(url, { method, credentials: 'include', signal: AbortSignal.timeout(30000) });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return r;
   };
@@ -47,17 +47,10 @@
   const post = (item, pass) => new Promise((ok, fail) => GM_xmlhttpRequest({
     method: 'POST', url: SITE, data: JSON.stringify(item),
     headers: { Authorization: 'Bearer ' + pass, 'Content-Type': 'application/json' },
-    onload: r => r.status === 200 ? ok() : fail(new Error(String(r.status))),
+    onload: r => r.status === 200 || r.status === 202 ? ok(r.status) : fail(new Error(String(r.status))),
     onerror: () => fail(new Error('network')),
+    timeout: 60000, ontimeout: () => fail(new Error('الموقع تأخر')),
   }));
-  const send = async (item, pass) => {
-    for (let i = 0; ; i++) {
-      try { return await post(item, pass); } catch (e) {
-        if (e.message !== '429' || i === 4) throw e;
-        await new Promise(r => setTimeout(r, 20000));
-      }
-    }
-  };
   const fileName = u => { try { return decodeURIComponent(new URL(u).pathname.split('/').pop()); } catch { return ''; } };
 
   // روابط نشاط واحد حسب نوعه
@@ -100,7 +93,7 @@
     GM_setValue('pass', pass);
     GM_setValue('checked', Date.now());
     busy = true;
-    const sent = GM_getValue('links', {}), problems = [];
+    const sent = GM_getValue('links2', {}), problems = [];
     let count = 0;
     try {
       for (const course of await courses()) {
@@ -132,7 +125,9 @@
               if (wanted(url)) found.push({ url, t: el.textContent.trim() || nameOf(el) || fileName(url), s: sectionOf(el), order: idOf(el) });
             }
           }
+          let done = 0;
           for (const [href, info] of acts) {
+            btn.textContent = `${course.fullname}: بفحص ${++done} من ${acts.size} (انضاف ${count})`;
             try {
               const list = await collect(href);
               list.forEach((x, i) => found.push({ url: x.url, s: info.s, order: info.order + i / 1000,
@@ -149,11 +144,12 @@
             const key = place + ':' + stable;
             if (seen.has(key)) continue;
             seen.add(key);
+            btn.textContent = `${course.fullname}: بضيف ${seen.size} من ${found.length} (انضاف ${count})`;
             if (sent[key] === u.href) continue;
             try {
-              await send({ c: place, id: await sha(stable), url: u.href, name: fileName(u.href), t: x.t, s: x.s, order: x.order }, pass);
-              sent[key] = u.href;
-              GM_setValue('links', sent);
+              const status = await post({ c: place, id: await sha(stable), url: u.href, name: fileName(u.href), t: x.t, s: x.s, order: x.order }, pass);
+              if (status === 200) sent[key] = u.href; // 202: بينبعت كمان مرة ليتصنّف
+              GM_setValue('links2', sent);
               count++;
             } catch (e) {
               if (e.message === '401') throw e;
@@ -164,6 +160,15 @@
           if (e.message === '401') throw e;
           problems.push(course.fullname + ': ' + e.message);
         }
+      }
+      // الأسماء العربية
+      for (let i = 0; i < 40; i++) {
+        btn.textContent = 'بترجم الأسماء...';
+        const r = await new Promise(ok => GM_xmlhttpRequest({ method: 'POST', url: SITE.replace(/files$/, 'translate'),
+          headers: { Authorization: 'Bearer ' + pass }, timeout: 90000, onload: ok, onerror: () => ok({ status: 0 }), ontimeout: () => ok({ status: 0 }) }));
+        if (r.status !== 200) { problems.push(`الترجمة وقفت (${r.status})، اضغط الزر بعدين`); break; }
+        if (!JSON.parse(r.responseText).left) break;
+        await new Promise(ok => setTimeout(ok, 25000));
       }
       btn.textContent = `انضاف ${count} رابط، مشاكل ${problems.length}`;
     } catch (e) {
