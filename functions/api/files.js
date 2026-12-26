@@ -16,6 +16,7 @@ async function classify(env, m) {
         { role: 'system', content: 'Classify a medical course file by its title, filename and section. Reply with one digit only: 0 lecture/chapter/slides, 1 questions/exams, 2 summary, 3 lab, 4 assignment, 5 syllabus/announcement, 6 other.' },
         { role: 'user', content: text }] }),
     });
+    if (r.status === 429) return null; // السكربت بيستنى وبيعيد
     const n = (await r.json()).choices[0].message.content.match(/[0-6]/);
     return n ? +n[0] : 6;
   } catch { return 6; }
@@ -25,26 +26,25 @@ export async function onRequestGet({ env }) {
   const out = [];
   let cursor;
   do {
-    const p = await env.FILES.list({ prefix: 'f:', cursor });
+    const p = await env.FILES.list({ prefix: 'l:', cursor });
     out.push(...p.keys.map(k => ({ key: k.name, ...k.metadata })));
     cursor = p.list_complete ? null : p.cursor;
   } while (cursor);
   return Response.json(out, { headers: { 'Cache-Control': 'no-store' } });
 }
 
-// كل ملف بمفتاح لحاله، فما بيمسح رفع رفعاً تاني
+// كل رابط بمفتاح لحاله
 export async function onRequestPost({ request, env }) {
   if (!env.ADMIN_KEY || request.headers.get('Authorization') !== 'Bearer ' + env.ADMIN_KEY)
     return new Response('wrong key', { status: 401 });
-  let m;
-  try { m = JSON.parse(decodeURIComponent(request.headers.get('X-Meta'))); } catch { return new Response('bad meta', { status: 400 }); }
-  if (!Number.isInteger(m.c) || m.c < 0 || m.c > 10 || !/^[a-f0-9]{40}$/.test(m.id)) return new Response('bad data', { status: 400 });
-  const body = await request.arrayBuffer();
-  if (!body.byteLength || body.byteLength > 25 * 1024 * 1024) return new Response('bad size', { status: 413 });
-  const cut = s => String(s || '').slice(0, 100);
-  const meta = { c: m.c, t: cut(m.t), name: cut(m.name), s: cut(m.s), time: +m.time || Date.now(), order: +m.order || 0 };
+  const m = await request.json().catch(() => null);
+  if (!m || !Number.isInteger(m.c) || m.c < 0 || m.c > 10 || !/^[a-f0-9]{40}$/.test(m.id) || !/^https?:\/\//.test(m.url))
+    return new Response('bad data', { status: 400 });
+  const cut = x => String(x || '').slice(0, 100);
+  const meta = { c: m.c, t: cut(m.t), name: cut(m.name), s: cut(m.s), order: +m.order || 0 };
   meta.k = await classify(env, meta);
+  if (meta.k === null) return new Response('slow down', { status: 429 });
   delete meta.s;
-  await env.FILES.put(`f:${m.c}:${m.id}`, body, { metadata: meta });
+  await env.FILES.put(`l:${m.c}:${m.id}`, m.url, { metadata: meta });
   return new Response('saved');
 }

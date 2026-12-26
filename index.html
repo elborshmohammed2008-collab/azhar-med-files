@@ -19,15 +19,15 @@ const C=["مصطلحات طبية","فلسطين الأرض والإنسان","�
 const K=["الشباتر والمحاضرات","الأسئلة والامتحانات","الملخصات","العملي","الواجبات","الخطة والإعلانات","ملفات أخرى"];
 const esc=s=>String(s).replace(/[&<>"]/g,c=>"&#"+c.charCodeAt(0)+";");
 let F=null;
-const item=f=>`<li><a target="_blank" href="api/file?key=${f.key}">${esc(f.t||f.name)}<small>${new Date(f.time).toLocaleDateString("ar-EG")} · ${esc(f.name)}</small></a></li>`;
-const list=a=>"<ul>"+a.sort((x,y)=>x.time-y.time||x.order-y.order).map(item).join("")+"</ul>";
+const item=f=>`<li><a target="_blank" href="api/file?key=${f.key}">${esc(f.t||f.name)}<small>${esc(f.name)}</small></a></li>`;
+const list=a=>"<ul>"+a.sort((x,y)=>x.order-y.order).map(item).join("")+"</ul>";
 function show(){
   if(!F)return;
   const w=q.value.trim().toLowerCase(),m=location.hash.match(/^#c(\d+)$/);
   if(w){app.innerHTML=list(F.filter(f=>(f.t+f.name+C[f.c]).toLowerCase().includes(w)))}
   else if(m&&C[m[1]]){const a=F.filter(f=>f.c==m[1]);
     app.innerHTML=`<a class="back" href="#">→ رجوع للمساقات</a><h2>${C[m[1]]}</h2>`+(K.map((n,k)=>{const g=a.filter(f=>f.k===k);return g.length?`<h2>${n} (${g.length})</h2>`+list(g):""}).join("")||"<p>لسا ما في ملفات.</p>")}
-  else app.innerHTML='<div class="grid">'+C.map((n,i)=>`<a class="c" href="#c${i}"><img src="img/c${i}.webp" alt="${n}">${F.filter(f=>f.c===i).length} ملف</a>`).join("")+"</div>";
+  else app.innerHTML='<div class="grid">'+C.map((n,i)=>`<a class="c" href="#c${i}"><img src="img/c${i}.webp" alt="${n}">${F.filter(f=>f.c===i).length} رابط</a>`).join("")+"</div>";
 }
 q.oninput=show;
 addEventListener("hashchange",()=>{q.value="";show();scrollTo(0,0)});
