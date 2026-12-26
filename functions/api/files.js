@@ -12,11 +12,11 @@ async function classify(env, m) {
     const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + env.GROQ_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model: 'openai/gpt-oss-120b', temperature: 0, reasoning_effort: 'low', messages: [
+      body: JSON.stringify({ model: 'openai/gpt-oss-20b', temperature: 0, reasoning_effort: 'low', messages: [
         { role: 'system', content: 'Classify a medical course file by its title, filename and section. Reply with one digit only: 0 lecture/chapter/slides, 1 questions/exams, 2 summary, 3 lab, 4 assignment, 5 syllabus/announcement, 6 other.' },
         { role: 'user', content: text }] }),
     });
-    if (r.status === 429) return null; // السكربت بيستنى وبيعيد
+    if (r.status === 429) return null; // بينفرز بتشغيل تاني
     const n = (await r.json()).choices[0].message.content.match(/[0-6]/);
     return n ? +n[0] : 6;
   } catch { return 6; }
@@ -43,8 +43,9 @@ export async function onRequestPost({ request, env }) {
   const cut = x => String(x || '').slice(0, 100);
   const meta = { c: m.c, t: cut(m.t), name: cut(m.name), s: cut(m.s), order: +m.order || 0 };
   meta.k = await classify(env, meta);
-  if (meta.k === null) return new Response('slow down', { status: 429 });
+  const later = meta.k === null; // Groq وصل حده: ينضاف تحت "أخرى" بدون انتظار
+  if (later) meta.k = 6;
   delete meta.s;
   await env.FILES.put(`l:${m.c}:${m.id}`, m.url, { metadata: meta });
-  return new Response('saved');
+  return new Response(later ? 'later' : 'saved', { status: later ? 202 : 200 });
 }
