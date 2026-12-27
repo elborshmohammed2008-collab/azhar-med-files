@@ -20,12 +20,16 @@ export async function onRequestPost({ request, env }) {
   const meta = { c: m.c, t: cut(m.t), name: cut(m.name), order: +m.order || 0, at: Date.now() };
   const key = `l:${m.c}:${m.id}`, old = await env.FILES.getWithMetadata(key), was = old.metadata || {};
   const same = old.value === m.url;
-  if (same && was.t === meta.t && was.order === meta.order) return new Response('same');
+  // الرابط المباشر بينحفظ مع القائمة إذا بيوسع، عشان الفتح يكون أسرع
+  const fits = new TextEncoder().encode(JSON.stringify({ ...meta, u: m.url })).length <= 800;
+  if (same && was.t === meta.t && was.order === meta.order && (was.u || !fits)) return new Response('same');
+  const added = !same;
+  if (fits) meta.u = m.url;
   if (same) meta.at = was.at;
   if (was.t === meta.t && was.ar !== undefined) meta.ar = was.ar;
   await env.FILES.put(key, m.url, { metadata: meta });
   // لو كان محطوط بالنظري وصار عملي (أو العكس) بينحذف من التاني
   const twin = { 3: 4, 4: 3, 5: 6, 6: 5 }[m.c];
   if (twin && !old.value) await env.FILES.delete(`l:${twin}:${m.id}`);
-  return new Response('saved');
+  return new Response(added ? 'saved' : 'same');
 }
