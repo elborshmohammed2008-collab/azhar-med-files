@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         رفع ملفات مودل - دفعة 2008
-// @version      2.5
+// @version      3.0
 // @match        https://moodle.alazhar.edu.ps/*
 // @noframes
 // @grant        GM_xmlhttpRequest
@@ -37,7 +37,7 @@
   const main = d => d.querySelector('[role="main"]') || d.body;
   const FILE = /pluginfile\.php\/\d+\/(mod_(resource|folder|assign|page|label|forum|book|url)|course)\//;
   // بدون فيديو وزوم واختبارات
-  const SKIP = /youtube|youtu\.be|vimeo|zoom\.us|\/mod\/(quiz|zoom)\/|moodle\.org|\.(mp4|mkv|webm|mov|avi)(\?|$)/i;
+  const SKIP = /youtube|youtu\.be|vimeo|zoom\.us|whatsapp|\/mod\/(quiz|zoom)\/|moodle\.org|\.(mp4|mkv|webm|mov|avi)(\?|$)/i;
   const wanted = u => /^https?:/.test(u) && !SKIP.test(u) && (FILE.test(u) || new URL(u).origin !== location.origin);
   const links = root => [...root.querySelectorAll('a[href], iframe[src], object[data]')]
     .map(e => ({ url: e.href || e.src || e.data, text: e.textContent.replace(/\s+/g, ' ').trim() }))
@@ -47,7 +47,7 @@
   const post = (item, pass) => new Promise((ok, fail) => GM_xmlhttpRequest({
     method: 'POST', url: SITE, data: JSON.stringify(item),
     headers: { Authorization: 'Bearer ' + pass, 'Content-Type': 'application/json' },
-    onload: r => r.status === 200 || r.status === 202 ? ok(r.status) : fail(new Error(String(r.status))),
+    onload: r => r.status === 200 || r.status === 202 ? ok(r.responseText) : fail(new Error(String(r.status))),
     onerror: () => fail(new Error('network')),
     timeout: 60000, ontimeout: () => fail(new Error('الموقع تأخر')),
   }));
@@ -71,7 +71,7 @@
     return links(main(d));
   }
 
-  const LAB = /(^|[^a-z])lab(?![a-z])|laboratory|practical|experiment|عملي|مختبر|تجربة/i;
+  const LAB = /report ?sheet|(^|[^a-z])lab(?![a-z])|laboratory|practical|experiment|عملي|مختبر|تجربة/i;
   const placeOf = (c, x, file) => (c === 3 || c === 5) && LAB.test(`${x.s} ${x.t} ${file}`) ? c + 1 : c;
 
   async function courses() {
@@ -93,7 +93,7 @@
     GM_setValue('pass', pass);
     GM_setValue('checked', Date.now());
     busy = true;
-    const sent = GM_getValue('links2', {}), problems = [];
+    const problems = [];
     let count = 0;
     try {
       for (const course of await courses()) {
@@ -134,23 +134,27 @@
                 t: list.length > 1 ? x.text || fileName(x.url) || info.t : info.t }));
             } catch (e) { problems.push(info.t + ': ' + e.message); }
           }
+          // التاريخ: وقت رفع الملف على مودل. الرابط اللي بلا تاريخ بياخد تاريخ اللي قبله
+          found.sort((x, y) => x.order - y.order);
+          let last = 1;
+          for (const x of found) {
+            if (FILE.test(x.url)) {
+              try { x.time = Date.parse((await get(x.url.replace(/[?&]forcedownload=1/, ''), 'HEAD')).headers.get('last-modified')); } catch {}
+            }
+            last = x.time = x.time || last + 1;
+          }
           const seen = new Set();
           for (const x of found) {
             const u = new URL(x.url);
             u.searchParams.delete('forcedownload');
-            // نفس الملف لو تبدّل بينكتب فوق القديم
             const stable = u.href.replace(/\/content\/\d+\//, '/content/');
             const place = placeOf(c, x, fileName(u.href));
-            const key = place + ':' + stable;
-            if (seen.has(key)) continue;
-            seen.add(key);
-            btn.textContent = `${course.fullname}: بضيف ${seen.size} من ${found.length} (انضاف ${count})`;
-            if (sent[key] === u.href) continue;
+            if (seen.has(stable)) continue;
+            seen.add(stable);
+            btn.textContent = `${course.fullname}: ${seen.size} من ${found.length}`;
             try {
-              const status = await post({ c: place, id: await sha(stable), url: u.href, name: fileName(u.href), t: x.t, s: x.s, order: x.order }, pass);
-              if (status === 200) sent[key] = u.href; // 202: بينبعت كمان مرة ليتصنّف
-              GM_setValue('links2', sent);
-              count++;
+              const reply = await post({ c: place, id: await sha(stable), url: u.href, name: fileName(u.href), t: x.t, s: x.s, order: x.time }, pass);
+              if (reply === 'saved') count++;
             } catch (e) {
               if (e.message === '401') throw e;
               problems.push(x.t + ': ' + e.message);

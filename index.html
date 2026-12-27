@@ -14,8 +14,17 @@ input{box-sizing:border-box;width:100%;padding:10px 16px;font:inherit;color:inhe
 .c{position:relative}.badge{position:absolute;top:8px;right:8px;min-width:28px;height:28px;border-radius:14px;background:#25d366;color:#fff;font-weight:700;display:grid;place-items:center}
 li a{display:flex;gap:12px}li a b{color:var(--a)}li a span{flex:1;min-width:0}em{font-style:normal;background:#25d366;color:#fff;border-radius:10px;padding:0 8px;height:fit-content}
 #upd{position:fixed;left:12px;bottom:12px;padding:12px 18px;border:0;border-radius:999px;background:var(--a);color:var(--bg);font:inherit;font-weight:700}#upd[hidden]{display:none}
+li{margin-bottom:12px}li a{margin-bottom:4px}.act{display:flex;gap:8px}.act>*{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 14px;font:inherit;color:var(--a);cursor:pointer}
+.ok{background:var(--a)!important;color:var(--bg)!important}details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:16px}
 </style></head><body><main><h1>ملفات الطب البشري دفعه 2008</h1>
 <a href="https://dr-mutamayiz.pages.dev/" target="_blank" rel="noopener" style="display:block;text-align:center;margin-bottom:16px;padding:12px;border-radius:12px;background:var(--a);color:var(--bg);font-weight:700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:middle;margin-inline-end:6px"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2-1.5M2 9a15 15 0 0 1 4-2.6M22 9A15 15 0 0 0 10.7 5M12 20h.01"/></svg>ترجمة لملفاتك<small>انقر على الكلمة لترجمتها، مع بطاقات حفظ</small></a>
+<details><summary>📥 كيف أفتح الملفات بدون نت؟</summary><ol>
+<li>وأنت على النت ومسجّل دخول بمودل، اضغط <b>تنزيل</b> جنب الملف.</li>
+<li><b>ما تغيّر اسم الملف.</b></li>
+<li>اضغط الزر تحت، وافتح مجلد <b>التنزيلات</b>، واختار الملفات (بتقدر تختار كتير مرة وحدة).</li>
+<li>بعدها زر <b>فتح أوفلاين</b> بيفتحهم بدون نت. الـPDF والصور بيفتحوا بالمتصفح، والباوربوينت والوورد بيفتحوا ببرنامجهم.</li></ol>
+<div class="act"><button type="button" onclick="pick.click()">أضف ملفاتي من التنزيلات</button></div><p id="msg" role="status"></p></details>
+<input id="pick" type="file" multiple hidden>
 <input id="q" type="search" placeholder="ابحث عن ملف" aria-label="ابحث عن ملف"><div id="app">جاري التحميل...</div></main><button id="upd" type="button" hidden>🔄 في ملفات جديدة، حدّث</button>
 <script>
 const C=["مصطلحات طبية","فلسطين الأرض والإنسان","فيزياء طبية","كيمياء عامة","كيمياء عامة عملي","كيمياء عضوية","كيمياء عضوية عملي","مهارات الاتصال","الإسعافات الأولية","أحياء عامة","أحياء عملي"];
@@ -24,7 +33,26 @@ let F=null,S=null,fresh=new Set(),last="",next=null;
 const id=f=>f.key+"@"+(f.at||0),save=()=>{try{localStorage.setItem("seen",JSON.stringify([...S]))}catch(e){}};
 try{const x=JSON.parse(localStorage.getItem("seen"));if(x)S=new Set(x)}catch(e){}
 const of=c=>F.filter(f=>f.c===c).sort((x,y)=>x.order-y.order).map((f,i)=>({...f,n:i+1}));
-const item=f=>`<li><a target="_blank" rel="noopener" href="api/file?key=${f.key}"><b>${f.n}</b><span dir="auto">${esc(f.t||f.name)}${f.ar?` <small dir="rtl">${esc(f.ar)}</small>`:""}</span>${fresh.has(id(f))?"<em>جديد</em>":""}</a></li>`;
+const norm=n=>n.normalize().replace(/ ?\(\d+\)(?=\.\w+$)/,"").toLowerCase();
+const mine=new Map(); // ملفات المستخدم المحفوظة بجهازه
+const idb=new Promise((ok,no)=>{const r=indexedDB.open("off",1);r.onupgradeneeded=()=>r.result.createObjectStore("f");r.onsuccess=()=>ok(r.result);r.onerror=no});
+idb.then(d=>{const c=d.transaction("f").objectStore("f").openCursor();c.onsuccess=()=>{const x=c.result;if(x){mine.set(x.key,x.value);x.continue()}else show()}}).catch(()=>{});
+const btns=f=>/\.\w{2,5}$/.test(f.name)?`<div class="act"><a href="api/file?key=${f.key}&dl=1">تنزيل</a><button type="button" data-n="${esc(norm(f.name))}"${mine.has(norm(f.name))?' class="ok"':""}>فتح أوفلاين</button></div>`:"";
+pick.onchange=async()=>{
+  const want=new Set(F.map(f=>norm(f.name))),got=[...pick.files].filter(x=>want.has(norm(x.name)));
+  got.forEach(x=>mine.set(norm(x.name),x));
+  try{const t=(await idb).transaction("f","readwrite");got.forEach(x=>t.objectStore("f").put(x,norm(x.name)));msg.textContent=`انحفظ ${got.length} من ${pick.files.length} ملف`}
+  catch(e){msg.textContent="ما قدرت أحفظهم، بيضلوا لحد ما تسكّر الصفحة"}
+  pick.value="";show()};
+document.addEventListener("click",e=>{
+  const n=e.target.dataset&&e.target.dataset.n;if(n===undefined)return;
+  const file=mine.get(n);if(!file){msg.textContent="هاد الملف لسا مش مضاف، اختاره من التنزيلات";pick.click();return}
+  const ext=n.split(".").pop(),types={pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg"};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([file],{type:types[ext]||"application/octet-stream"}));
+  if(types[ext])a.target="_blank";else a.download=n;
+  a.click()});
+if(navigator.serviceWorker)navigator.serviceWorker.register("sw.js");
+const item=f=>`<li><a target="_blank" rel="noopener" href="api/file?key=${f.key}"><b>${f.n}</b><span dir="auto">${esc(f.t||f.name)}${f.ar?` <small dir="rtl">${esc(f.ar)}</small>`:""}</span>${fresh.has(id(f))?"<em>جديد</em>":""}</a>${btns(f)}</li>`;
 const list=a=>"<ul>"+a.map(item).join("")+"</ul>";
 function show(){
   if(!F)return;

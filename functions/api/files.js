@@ -18,6 +18,14 @@ export async function onRequestPost({ request, env }) {
     return new Response('bad data', { status: 400 });
   const cut = x => String(x || '').slice(0, 100);
   const meta = { c: m.c, t: cut(m.t), name: cut(m.name), order: +m.order || 0, at: Date.now() };
-  await env.FILES.put(`l:${m.c}:${m.id}`, m.url, { metadata: meta });
+  const key = `l:${m.c}:${m.id}`, old = await env.FILES.getWithMetadata(key), was = old.metadata || {};
+  const same = old.value === m.url;
+  if (same && was.t === meta.t && was.order === meta.order) return new Response('same');
+  if (same) meta.at = was.at;
+  if (was.t === meta.t && was.ar !== undefined) meta.ar = was.ar;
+  await env.FILES.put(key, m.url, { metadata: meta });
+  // لو كان محطوط بالنظري وصار عملي (أو العكس) بينحذف من التاني
+  const twin = { 3: 4, 4: 3, 5: 6, 6: 5 }[m.c];
+  if (twin && !old.value) await env.FILES.delete(`l:${twin}:${m.id}`);
   return new Response('saved');
 }
