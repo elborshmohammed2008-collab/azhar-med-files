@@ -16,6 +16,7 @@ li a{display:flex;gap:12px}li a b{color:var(--a)}li a span{flex:1;min-width:0}em
 #upd{position:fixed;left:12px;bottom:12px;padding:12px 18px;border:0;border-radius:999px;background:var(--a);color:var(--bg);font:inherit;font-weight:700}#upd[hidden]{display:none}
 li{margin-bottom:12px}li a{margin-bottom:4px}.act{display:flex;gap:8px}.act>*{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 14px;font:inherit;color:var(--a);cursor:pointer}
 .ok{background:var(--a)!important;color:var(--bg)!important}details{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin-bottom:16px}
+.win{font-size:12px;opacity:.75;text-decoration:underline}
 </style></head><body><main><h1>ملفات الطب البشري دفعه 2008</h1>
 <a href="https://dr-mutamayiz.pages.dev/" target="_blank" rel="noopener" style="display:block;text-align:center;margin-bottom:16px;padding:12px;border-radius:12px;background:var(--a);color:var(--bg);font-weight:700"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true" style="vertical-align:middle;margin-inline-end:6px"><path d="M2 2l20 20M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5-2.7M19 13a10 10 0 0 0-2-1.5M2 9a15 15 0 0 1 4-2.6M22 9A15 15 0 0 0 10.7 5M12 20h.01"/></svg>ترجمة لملفاتك<small>انقر على الكلمة لترجمتها، مع بطاقات حفظ</small></a>
 <details><summary>📥 بدك تفتح ملفاتك بدون نت؟ اضغط هون</summary>
@@ -32,6 +33,7 @@ li{margin-bottom:12px}li a{margin-bottom:4px}.act{display:flex;gap:8px}.act>*{ba
 <li>الـPDF والصور بينعرضوا مباشرة. الباوربوينت والوورد بينزلوا كنسخة، اضغط عليها وبتفتح ببرنامجها.</li></ol>
 <div class="act"><button type="button" onclick="pick.click()">أضف ملفاتي من التنزيلات</button></div><p id="msg" role="status"></p></details>
 <input id="pick" type="file" multiple hidden><input id="one" type="file" hidden>
+<p id="winhelp" class="win" hidden><a href="azhar-files-windows.zip" download>لويندوز: ثبّت مساعد «عرض في ملفاتي» مرة وحدة (فك الضغط وشغّل install.bat)</a></p>
 <input id="q" type="search" placeholder="ابحث عن ملف" aria-label="ابحث عن ملف"><div id="app">جاري التحميل...</div></main><button id="upd" type="button" hidden>🔄 في ملفات جديدة، حدّث</button>
 <script>
 const C=["مصطلحات طبية","فلسطين الأرض والإنسان","فيزياء طبية","كيمياء عامة","كيمياء عامة عملي","كيمياء عضوية","كيمياء عضوية عملي","مهارات الاتصال","الإسعافات الأولية","أحياء عامة","أحياء عملي"];
@@ -44,12 +46,16 @@ const norm=n=>n.normalize().replace(/ ?\(\d+\)(?=\.\w+$)/,"").toLowerCase();
 const mine=new Map(); // ملفات المستخدم المحفوظة بجهازه
 const idb=new Promise((ok,no)=>{const r=indexedDB.open("off",1);r.onupgradeneeded=()=>r.result.createObjectStore("f");r.onsuccess=()=>ok(r.result);r.onerror=no});
 idb.then(d=>{const c=d.transaction("f").objectStore("f").openCursor();c.onsuccess=()=>{const x=c.result;if(x){mine.set(x.key,x.value);x.continue()}else show()}}).catch(()=>{});
+const WIN=/Windows NT/.test(navigator.userAgent);
+const b64=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const show_=f=>{const n=/\.\w{2,5}$/.test(f.name)?f.name:mine.get(f.key)&&mine.get(f.key).name;return WIN&&n?`<a class="win" href="azharfiles:show/${b64(n)}">عرض في ملفاتي</a>`:""};
 const btns=f=>{
   if(/\.\w{2,5}$/.test(f.name))return`<div class="act"><a href="${down(f)}">تنزيل</a><button type="button" data-n="${esc(norm(f.name))}"${mine.has(norm(f.name))?' class="ok"':""}>فتح أوفلاين</button></div>`;
   // رابط خارجي: المستخدم بيربط الملف اللي نزّله بإيده
   return`<div class="act">${mine.has(f.key)?`<button type="button" class="ok" data-n="${f.key}">فتح أوفلاين</button>`:""}<button type="button" data-link="${f.key}">${mine.has(f.key)?"غيّر الملف":"اربط الملف للأوفلاين"}</button></div>`};
 const title=f=>{const t=f.t||f.name;try{if(/^https?:/.test(t))return"رابط خارجي ("+new URL(t).hostname+")"}catch(e){}return t};
 let linking="";
+if(/Windows NT/.test(navigator.userAgent))winhelp.hidden=false;
 one.onchange=async()=>{
   const file=one.files[0];if(!file)return;mine.set(linking,file);
   try{(await idb).transaction("f","readwrite").objectStore("f").put(file,linking)}catch(e){}
@@ -70,7 +76,7 @@ document.addEventListener("click",e=>{
   a.click()});
 if(navigator.serviceWorker)navigator.serviceWorker.register("sw.js");
 const open_=f=>f.u?esc(f.u):"api/file?key="+f.key,down=f=>f.u?esc(f.u+(f.u.includes("pluginfile.php")?(f.u.includes("?")?"&":"?")+"forcedownload=1":"")):"api/file?key="+f.key+"&dl=1";
-const item=f=>`<li><a target="_blank" rel="noopener" href="${open_(f)}"><b>${f.n}</b><span dir="auto">${esc(title(f))}${f.ar?` <small dir="rtl">${esc(f.ar)}</small>`:""}</span>${fresh.has(id(f))?"<em>جديد</em>":""}</a>${btns(f)}</li>`;
+const item=f=>`<li><a target="_blank" rel="noopener" href="${open_(f)}"><b>${f.n}</b><span dir="auto">${esc(title(f))}${f.ar?` <small dir="rtl">${esc(f.ar)}</small>`:""}</span>${fresh.has(id(f))?"<em>جديد</em>":""}</a>${btns(f)}${show_(f)}</li>`;
 const list=a=>"<ul>"+a.map(item).join("")+"</ul>";
 function show(){
   if(!F)return;
