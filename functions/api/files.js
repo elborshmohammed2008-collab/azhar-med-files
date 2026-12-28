@@ -17,12 +17,12 @@ export async function onRequestPost({ request, env }) {
   if (!m || !Number.isInteger(m.c) || m.c < 0 || m.c > 10 || !/^[a-f0-9]{40}$/.test(m.id) || !/^https?:\/\//.test(m.url))
     return new Response('bad data', { status: 400 });
   const cut = x => String(x || '').slice(0, 100);
-  const meta = { c: m.c, t: cut(m.t), name: cut(m.name), order: +m.order || 0, at: Date.now() };
+  const meta = { c: m.c, t: cut(m.t), name: cut(m.name), order: +m.order || 0, at: Date.now(), size: +m.size || 0 };
   const key = `l:${m.c}:${m.id}`, old = await env.FILES.getWithMetadata(key), was = old.metadata || {};
   const same = old.value === m.url;
   // الرابط المباشر بينحفظ مع القائمة إذا بيوسع، عشان الفتح يكون أسرع
   const fits = new TextEncoder().encode(JSON.stringify({ ...meta, u: m.url })).length <= 800;
-  if (same && was.t === meta.t && was.order === meta.order && (was.u || !fits)) return new Response('same');
+  if (same && was.t === meta.t && was.order === meta.order && (was.size || 0) === meta.size && (was.u || !fits)) return new Response('same');
   const added = !same;
   if (fits) meta.u = m.url;
   if (same) meta.at = was.at;

@@ -48,9 +48,12 @@ const idb=new Promise((ok,no)=>{const r=indexedDB.open("off",1);r.onupgradeneede
 idb.then(d=>{const c=d.transaction("f").objectStore("f").openCursor();c.onsuccess=()=>{const x=c.result;if(x){mine.set(x.key,x.value);x.continue()}else show()}}).catch(()=>{});
 const WIN=/Windows NT/.test(navigator.userAgent);
 const b64=t=>btoa(String.fromCharCode(...new TextEncoder().encode(t))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
-const show_=f=>{const n=/\.\w{2,5}$/.test(f.name)?f.name:mine.get(f.key)&&mine.get(f.key).name;return WIN&&n?`<a class="win" href="azharfiles:show/${b64(n)}">عرض في ملفاتي</a>`:""};
+const show_=f=>{const x=/\.\w{2,5}$/.test(f.name)?f:mine.get(f.key);return WIN&&x?`<a class="win" href="azharfiles:show/${b64(x.name+"|"+(x.size||0))}">عرض في ملفاتي</a>`:""};
+// المطابقة بالاسم والحجم، والحفظ لكل ملف بمساقه
+const fits=(x,f)=>norm(x.name)===norm(f.name)&&(!f.size||x.size===f.size);
+const got_=f=>{const x=mine.get(f.key);if(x&&(!/\.\w{2,5}$/.test(f.name)||fits(x,f)))return x;const old=mine.get(norm(f.name));return old&&fits(old,f)?old:null};
 const btns=f=>{
-  if(/\.\w{2,5}$/.test(f.name))return`<div class="act"><a href="${down(f)}">تنزيل</a><button type="button" data-n="${esc(norm(f.name))}"${mine.has(norm(f.name))?' class="ok"':""}>فتح أوفلاين</button></div>`;
+  if(/\.\w{2,5}$/.test(f.name))return`<div class="act"><a href="${down(f)}">تنزيل</a><button type="button" data-n="${f.key}"${got_(f)?' class="ok"':""}>فتح أوفلاين</button></div>`;
   // رابط خارجي: المستخدم بيربط الملف اللي نزّله بإيده
   return`<div class="act">${mine.has(f.key)?`<button type="button" class="ok" data-n="${f.key}">فتح أوفلاين</button>`:""}<button type="button" data-link="${f.key}">${mine.has(f.key)?"غيّر الملف":"اربط الملف للأوفلاين"}</button></div>`};
 const title=f=>{const t=f.t||f.name;try{if(/^https?:/.test(t))return"رابط خارجي ("+new URL(t).hostname+")"}catch(e){}return t};
@@ -61,15 +64,15 @@ one.onchange=async()=>{
   try{(await idb).transaction("f","readwrite").objectStore("f").put(file,linking)}catch(e){}
   one.value="";show()};
 pick.onchange=async()=>{
-  const want=new Set(F.map(f=>norm(f.name))),got=[...pick.files].filter(x=>want.has(norm(x.name)));
-  got.forEach(x=>mine.set(norm(x.name),x));
-  try{const t=(await idb).transaction("f","readwrite");got.forEach(x=>t.objectStore("f").put(x,norm(x.name)));msg.textContent=`انحفظ ${got.length} من ${pick.files.length} ملف`}
+  const add=[];let n=0;
+  for(const x of pick.files){const m=F.filter(f=>/\.\w{2,5}$/.test(f.name)&&fits(x,f));if(m.length)n++;m.forEach(f=>{mine.set(f.key,x);add.push([f.key,x])})}
+  try{const t=(await idb).transaction("f","readwrite");add.forEach(([k,x])=>t.objectStore("f").put(x,k));msg.textContent=`انحفظ ${n} من ${pick.files.length} ملف`}
   catch(e){msg.textContent="ما قدرت أحفظهم، بيضلوا لحد ما تسكّر الصفحة"}
   pick.value="";show()};
 document.addEventListener("click",e=>{
   if(e.target.dataset&&e.target.dataset.link){linking=e.target.dataset.link;one.click();return}
   const n=e.target.dataset&&e.target.dataset.n;if(n===undefined)return;
-  const file=mine.get(n);if(!file){msg.textContent="هاد الملف لسا مش مضاف، اختاره من التنزيلات";pick.click();return}
+  const item_=F.find(f=>f.key===n),file=item_&&got_(item_);if(!file){msg.textContent="هاد الملف لسا مش مضاف، اختاره من التنزيلات";pick.click();return}
   const ext=file.name.split(".").pop().toLowerCase(),types={pdf:"application/pdf",png:"image/png",jpg:"image/jpeg",jpeg:"image/jpeg"};
   const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([file],{type:types[ext]||"application/octet-stream"}));
   if(types[ext])a.target="_blank";else a.download=file.name;

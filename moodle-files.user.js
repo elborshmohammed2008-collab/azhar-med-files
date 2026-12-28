@@ -1,6 +1,6 @@
 // ==UserScript==
 // @name         رفع ملفات مودل - دفعة 2008
-// @version      3.0
+// @version      3.1
 // @match        https://moodle.alazhar.edu.ps/*
 // @noframes
 // @grant        GM_xmlhttpRequest
@@ -139,7 +139,11 @@
           let last = 1;
           for (const x of found) {
             if (FILE.test(x.url)) {
-              try { x.time = Date.parse((await get(x.url.replace(/[?&]forcedownload=1/, ''), 'HEAD')).headers.get('last-modified')); } catch {}
+              try {
+                const h = (await get(x.url.replace(/[?&]forcedownload=1/, ''), 'HEAD')).headers;
+                x.time = Date.parse(h.get('last-modified'));
+                x.size = +h.get('content-length') || 0;
+              } catch {}
             }
             last = x.time = x.time || last + 1;
           }
@@ -153,7 +157,7 @@
             seen.add(stable);
             btn.textContent = `${course.fullname}: ${seen.size} من ${found.length}`;
             try {
-              const reply = await post({ c: place, id: await sha(stable), url: u.href, name: fileName(u.href), t: x.t, s: x.s, order: x.time }, pass);
+              const reply = await post({ c: place, id: await sha(stable), url: u.href, name: fileName(u.href), t: x.t, s: x.s, order: x.time, size: x.size }, pass);
               if (reply === 'saved') count++;
             } catch (e) {
               if (e.message === '401') throw e;
